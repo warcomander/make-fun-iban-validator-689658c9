@@ -3,8 +3,10 @@
 // bodyDigits followed by the 6 head digits, and 10^6 mod 97 = 27, so the
 // checksum is (body mod 97) * 27 + head === 1 (mod 97). The body remainder is
 // accumulated lazily (reduced only past 9e11, always exact in a double):
-// four digits at a time via a SWAR digit check/value extraction, two letters
-// at a time, and lines already known invalid are skipped with native indexOf.
+// eight or four digits at a time via a SWAR digit check/value extraction
+// (pre-reduced before the 10^8 step so the product stays below 2^53), four
+// or two letters at a time, the group space after a chunk skipped inline,
+// and lines already known invalid are skipped with native indexOf.
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 
 const inDir = process.env.MAKEFUN_INPUT_DIR || '/input';
@@ -89,7 +91,29 @@ while (i < n) {
             (((w + 0x06060606) & 0xf0f0f0f0) >>> 0) === 0x30303030) {
           const x = w - 0x30303030;
           const p = ((x & 0x00ff00ff) * 10) + ((x >>> 8) & 0x00ff00ff);
-          rem = rem * 10000 + (p & 0xffff) * 100 + (p >>> 16);
+          const v4 = (p & 0xffff) * 100 + (p >>> 16);
+          if (i + 8 <= n) {
+            const w2 = (b[i + 4] | (b[i + 5] << 8) | (b[i + 6] << 16) | (b[i + 7] << 24)) >>> 0;
+            if (((w2 & 0xf0f0f0f0) >>> 0) === 0x30303030 &&
+                (((w2 + 0x06060606) & 0xf0f0f0f0) >>> 0) === 0x30303030) {
+              const x2 = w2 - 0x30303030;
+              const p2 = ((x2 & 0x00ff00ff) * 10) + ((x2 >>> 8) & 0x00ff00ff);
+              if (rem > 90000000) rem %= 97;
+              rem = rem * 100000000 + v4 * 10000 + (p2 & 0xffff) * 100 + (p2 >>> 16);
+              if (rem > TH) rem %= 97;
+              i += 8;
+              len += 8;
+              if (len > 34) {
+                bad = 1;
+                const j = b.indexOf(10, i);
+                i = j < 0 ? n : j + 1;
+                break;
+              }
+              if (b[i] === 32) i++;
+              continue;
+            }
+          }
+          rem = rem * 10000 + v4;
           if (rem > TH) rem %= 97;
           i += 4;
           len += 4;
@@ -115,6 +139,26 @@ while (i < n) {
     } else if ((c | 32) >= 97 && (c | 32) <= 122) {
       const cB = b[i + 1];
       if ((cB | 32) >= 97 && (cB | 32) <= 122) {
+        const cC = b[i + 2];
+        const cD = b[i + 3];
+        if ((cC | 32) >= 97 && (cC | 32) <= 122 &&
+            (cD | 32) >= 97 && (cD | 32) <= 122) {
+          if (rem > 90000000) rem %= 97;
+          rem = rem * 100000000 +
+            (((c | 32) - 87) * 100 + ((cB | 32) - 87)) * 10000 +
+            ((cC | 32) - 87) * 100 + ((cD | 32) - 87);
+          if (rem > TH) rem %= 97;
+          i += 4;
+          len += 4;
+          if (len > 34) {
+            bad = 1;
+            const j = b.indexOf(10, i);
+            i = j < 0 ? n : j + 1;
+            break;
+          }
+          if (b[i] === 32) i++;
+          continue;
+        }
         rem = rem * 10000 + ((c | 32) - 87) * 100 + ((cB | 32) - 87);
         if (rem > TH) rem %= 97;
         i += 2;
