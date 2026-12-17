@@ -125,6 +125,7 @@ while (i < n) {
           i = j < 0 ? n : j + 1;
           break;
         }
+        if (b[i] === 32) i++;
         continue;
       }
       rem = rem * 100 + ((c | 32) - 87);
